@@ -42,8 +42,13 @@ PIX_KEY = "3dcc0edc-872a-4435-b6c1-6ce62b93a08c"
 PROJECT_NAME = "Universe for Sale — Tradução PT-BR"
 PROJECT_VERSION = "1.0"
 
-# Arquivos do jogo que o patch precisa encontrar (nomes exatos)
-NEEDED_FILES = ["dlg_choose_es.json", "dlg_dialoghi_es.json", "data.json", "data_fix.json"]
+# Arquivos do jogo que o patch precisa encontrar (nomes exatos).
+# data_fix.json é OPCIONAL: a versão da Epic/Heroic não tem esse arquivo
+# (confirmado em teste real, 11/12/2026) — se existir, é traduzido junto;
+# se não existir, o launcher segue sem ele.
+REQUIRED_FILES = ["dlg_choose_es.json", "dlg_dialoghi_es.json", "data.json"]
+OPTIONAL_FILES = ["data_fix.json"]
+NEEDED_FILES = REQUIRED_FILES + OPTIONAL_FILES
 # Os diálogos já vêm traduzidos no projeto; data.json/data_fix.json são gerados
 PRETRANSLATED = ["dlg_choose_es.json", "dlg_dialoghi_es.json"]
 GENERATED = ["data.json", "data_fix.json"]
@@ -151,21 +156,25 @@ def run_export_scripts(log):
 def apply_patch(game_root, log):
     """Aplica a tradução na pasta do jogo. Retorna (ok, mensagem)."""
     found = find_game_files(game_root)
-    missing = [n for n in NEEDED_FILES if n not in found]
+    missing = [n for n in REQUIRED_FILES if n not in found]
     if missing:
         return False, "Não encontrei estes arquivos na pasta: " + ", ".join(missing) + \
             "\nConfira se a pasta é a do jogo instalado."
 
     log("Arquivos encontrados:\n")
     for name in NEEDED_FILES:
-        log("  " + name + " -> " + found[name] + "\n")
+        if name in found:
+            log("  " + name + " -> " + found[name] + "\n")
+        else:
+            log("  " + name + " -> não existe nesta versão do jogo, seguindo sem ele\n")
 
     backup_dir = make_backup(found, game_root)
     log("Backup dos originais em:\n  " + backup_dir + "\n")
 
     # Os data.json originais precisam estar em Translation/ para o exportador
     for name in GENERATED:
-        shutil.copy2(found[name], os.path.join(TRANSLATION_DIR, name))
+        if name in found:
+            shutil.copy2(found[name], os.path.join(TRANSLATION_DIR, name))
     log("Originais copiados para Translation/ para gerar o patch...\n")
 
     if not run_export_scripts(log):
@@ -173,6 +182,8 @@ def apply_patch(game_root, log):
 
     # Copia os arquivos traduzidos gerados para os lugares originais
     for name in NEEDED_FILES:
+        if name not in found:
+            continue
         src = os.path.join(TRANSLATION_DIR, name)
         if not os.path.exists(src):
             return False, "Arquivo traduzido não foi gerado: " + name
