@@ -1,0 +1,30 @@
+name: Gerar executavel Windows
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar PyInstaller
+        run: pip install pyinstaller
+      - name: Gerar executavel
+        shell: pwsh
+        run: |
+          pyinstaller --onefile --windowed `
+            --name UniverseForSale-PTBR `
+            --add-data "Translation;Translation" `
+            --add-data "menu-ptbr;menu-ptbr" `
+            --add-data "TRABALHO_BASE_ESPANHOL.csv;." `
+            --add-data "TRABALHO_DATA.csv;." `
+            launcher.py
+      - name: Guardar executavel como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: UniverseForSale-PTBR-windows
+          path: dist/UniverseForSale-PTBR.exe
