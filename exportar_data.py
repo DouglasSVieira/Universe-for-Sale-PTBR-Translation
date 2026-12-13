@@ -1,11 +1,27 @@
 import json
-import pandas as pd
+import csv
 import re
 import os
 import unicodedata
 
 # Garante que o script rode na pasta raiz
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+def ler_csv(caminho):
+    """Lê o CSV com a biblioteca padrão (sem pandas).
+
+    Detecta o separador (, ou ;) como o pandas fazia com sep=None,
+    para a planilha continuar abrindo mesmo se for salva pelo Excel.
+    Retorna uma lista de dicionários {coluna: texto}.
+    """
+    with open(caminho, 'r', encoding='utf-8-sig', newline='') as f:
+        # O separador é detectado só pelo cabeçalho: o Sniffer do csv
+        # erra nas aspas escapadas ("") dos diálogos e quebra as linhas.
+        cabecalho = f.readline()
+        separador = max(',;\t|', key=cabecalho.count)
+        f.seek(0)
+        return list(csv.DictReader(f, delimiter=separador))
+
 
 # Planilha exclusiva para dados de sistema
 arquivo_csv = 'TRABALHO_DATA.csv'
@@ -38,7 +54,7 @@ def injetar_texto(data, file_id, novo_texto):
 if os.path.exists(arquivo_csv):
     print(f"🚀 Iniciando exportação de DADOS ({arquivo_csv})...")
     try:
-        df = pd.read_csv(arquivo_csv, encoding='utf-8-sig')
+        linhas = ler_csv(arquivo_csv)
         
         for original, novo_nome in arquivos_saida.items():
             if os.path.exists(original):
@@ -47,12 +63,11 @@ if os.path.exists(arquivo_csv):
                 
                 nome_simples = os.path.basename(original)
                 # Filtra apenas as linhas que pertencem a este arquivo JSON
-                mascara = df['File_ID'].str.contains(nome_simples, na=False)
-                dados_filtrados = df[mascara]
+                dados_filtrados = [r for r in linhas if nome_simples in (r.get('File_ID') or '')]
                 
                 contador = 0
-                for _, row in dados_filtrados.iterrows():
-                    texto = str(row['Traducao_PTBR'])
+                for row in dados_filtrados:
+                    texto = row.get('Traducao_PTBR') or ''
                     if texto != 'nan' and texto.strip() != "":
                         injetar_texto(json_data, row['File_ID'], texto)
                         contador += 1
