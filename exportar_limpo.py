@@ -1,11 +1,27 @@
 import json
-import pandas as pd
+import csv
 import re
 import os
 import unicodedata
 
 # Garante que o script rode na pasta raiz do projeto
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
+def ler_csv(caminho):
+    """Lê o CSV com a biblioteca padrão (sem pandas).
+
+    Detecta o separador (, ou ;) como o pandas fazia com sep=None,
+    para a planilha continuar abrindo mesmo se for salva pelo Excel.
+    Retorna uma lista de dicionários {coluna: texto}.
+    """
+    with open(caminho, 'r', encoding='utf-8-sig', newline='') as f:
+        # O separador é detectado só pelo cabeçalho: o Sniffer do csv
+        # erra nas aspas escapadas ("") dos diálogos e quebra as linhas.
+        cabecalho = f.readline()
+        separador = max(',;\t|', key=cabecalho.count)
+        f.seek(0)
+        return list(csv.DictReader(f, delimiter=separador))
+
 
 arquivo_csv = 'TRABALHO_BASE_ESPANHOL.csv' 
 
@@ -38,7 +54,7 @@ def injetar_texto(data, file_id, novo_texto):
 if os.path.exists(arquivo_csv):
     print(f"🚀 Iniciando exportação LIMPA (Sem acentos/MAIÚSCULAS) para o ESPANHOL...")
     try:
-        df = pd.read_csv(arquivo_csv, sep=None, engine='python', encoding='utf-8-sig')
+        linhas = ler_csv(arquivo_csv)
         col_id = 'File_ID'
         col_traducao = 'Traducao_PTBR' 
         
@@ -48,11 +64,10 @@ if os.path.exists(arquivo_csv):
                     json_data = json.load(f)
                 
                 nome_simples = os.path.basename(original)
-                mascara = df[col_id].str.contains(nome_simples, na=False)
-                dados_filtrados = df[mascara]
+                dados_filtrados = [r for r in linhas if nome_simples in (r.get(col_id) or '')]
                 
-                for _, row in dados_filtrados.iterrows():
-                    texto = str(row[col_traducao])
+                for row in dados_filtrados:
+                    texto = row.get(col_traducao) or ''
                     if texto != 'nan' and texto.strip() != "":
                         injetar_texto(json_data, row[col_id], texto)
 
