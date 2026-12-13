@@ -11,26 +11,27 @@ O jogador só precisa escolher a pasta do jogo instalado. O resto é automático
   5. mostra os créditos e agradece
 
 Como usar (para o jogador):
-  - precisa ter o Python 3 instalado (https://www.python.org)
+  - abra o programa (UniverseForSale-PTBR.exe no Windows,
+    UniverseForSale-PTBR-linux no Linux), escolha a pasta do jogo
+    e clique em APLICAR TRADUÇÃO. Não precisa instalar nada.
   - o jogo instalado (a tradução não verifica como você conseguiu o jogo;
     se puder, compre para apoiar os desenvolvedores)
-  - rode com:  python launcher.py
-  - ou clique duas vezes no arquivo (se o Python estiver associado a .py)
 
 Como empacotar (para o mantenedor):
-  - o launcher vive na raiz do projeto, junto das planilhas, dos scripts
-    e da pasta Translation/
-  - o release para download é o projeto inteiro zipado
-
-TODO do mantenedor:
-  - preencher PIX_KEY com a chave Pix para doações (opcional)
+  - executável: PyInstaller --onefile --windowed, com os dados
+    (Translation/, menu-ptbr/, planilhas) embutidos via --add-data
+  - a lógica de exportação é embutida neste arquivo; os scripts
+    exportar_*.py ficam no pacote só para transparência
 """
 
+import csv
+import json
 import os
 import re
 import shutil
-import subprocess
 import sys
+import tempfile
+import unicodedata
 import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext
 from datetime import datetime
@@ -38,7 +39,7 @@ from datetime import datetime
 # ---------------------------------------------------------------------------
 # Configuração — o mantenedor edita aqui
 # ---------------------------------------------------------------------------
-PIX_KEY = "3dcc0edc-872a-4435-b6c1-6ce62b93a08c"
+PIX_KEY = "3dcc0edc-872a-4435-b6c1-6ce62b93a08c"  # chave aleatoria do mantenedor (doacao opcional)
 PROJECT_NAME = "Universe for Sale — Tradução PT-BR"
 PROJECT_VERSION = "1.0"
 
@@ -53,8 +54,35 @@ NEEDED_FILES = REQUIRED_FILES + OPTIONAL_FILES
 PRETRANSLATED = ["dlg_choose_es.json", "dlg_dialoghi_es.json"]
 GENERATED = ["data.json", "data_fix.json"]
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+def _resource_dir():
+    """Pasta dos dados do projeto.
+
+    No executável (PyInstaller), os dados vão embutidos e são
+    extraídos para sys._MEIPASS. Rodando como script, é a pasta
+    deste arquivo.
+    """
+    if getattr(sys, "frozen", False):
+        return sys._MEIPASS
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+BASE_DIR = _resource_dir()
 TRANSLATION_DIR = os.path.join(BASE_DIR, "Translation")
+
+# Menu e opções são IMAGENS no jogo (sprites por idioma), não texto.
+# As versões em PT-BR (editadas sobre a faixa do espanhol, com a fonte do
+# próprio jogo) ficam em menu-ptbr/images/ no projeto e o launcher copia
+# por cima das originais na pasta images/ do jogo, com backup antes.
+# Confirmado em jogo em 11/12/2026: menu principal, cardápio de chás e
+# tela de opções em português.
+MENU_DIR = os.path.join(BASE_DIR, "menu-ptbr", "images")
+MENU_IMAGES = [
+    "scelte_menu-sheet0.webp",   # menu principal
+    "scelte_menu-sheet2.webp",   # menu principal
+    "scelte_menu-sheet4.webp",   # menu principal
+    "menu_testi-sheet4.webp",    # cardápio de chás
+    "bkg_pausa-sheet4.webp",     # tela de opções
+]
 
 
 # ---------------------------------------------------------------------------
@@ -122,34 +150,137 @@ def make_backup(found, game_root):
     return backup_dir
 
 
-def run_export_scripts(log):
-    """Roda os scripts de exportação do projeto.
+def find_images_dir(game_root, found):
+    """Acha a pasta images/ do jogo (onde moram os sprites do menu).
 
-    Os scripts esperam os arquivos data.json/data_fix.json originais
-    dentro de Translation/. Retorna True se os dois rodaram sem erro.
+    Tenta, nesta ordem: images/ na raiz indicada, images/ ao lado do
+    data.json, e por fim procura o sprite do menu em qualquer subpasta.
+    Retorna o caminho ou None.
     """
+    candidates = [os.path.join(game_root, "images")]
+    if "data.json" in found:
+        candidates.append(os.path.join(os.path.dirname(found["data.json"]), "images"))
+    for path in candidates:
+        if os.path.isdir(path):
+            return path
+    for dirpath, dirnames, filenames in os.walk(game_root):
+        dirnames[:] = [d for d in dirnames if not d.startswith("backup-traducao-ptbr-")]
+        if MENU_IMAGES[0] in filenames:
+            return dirpath
+    return None
+
+
+def apply_menu_images(game_root, found, backup_dir, log):
+    """Copia as imagens do menu em PT-BR para o jogo, com backup.
+
+    Retorna quantas imagens foram aplicadas. Se a pasta menu-ptbr/ não
+    estiver no projeto ou a pasta images/ do jogo não for encontrada,
+    avisa no log e retorna 0 — a tradução dos textos não é afetada.
+    """
+    if not os.path.isdir(MENU_DIR):
+        log("  [aviso] pasta menu-ptbr/ não encontrada no projeto — menu não aplicado.\n")
+        return 0
+    images_dir = find_images_dir(game_root, found)
+    if not images_dir:
+        log("  [aviso] pasta images/ do jogo não encontrada — menu não aplicado.\n")
+        return 0
+    applied = 0
+    for name in MENU_IMAGES:
+        src = os.path.join(MENU_DIR, name)
+        if not os.path.exists(src):
+            log("  [aviso] imagem do menu faltando no projeto: " + name + "\n")
+            continue
+        dest = os.path.join(images_dir, name)
+        if os.path.exists(dest):
+            backup_images = os.path.join(backup_dir, "images")
+            os.makedirs(backup_images, exist_ok=True)
+            shutil.copy2(dest, os.path.join(backup_images, name))
+        shutil.copy2(src, dest)
+        log("  menu aplicado: images/" + name + "\n")
+        applied += 1
+    return applied
+
+
+# ---------------------------------------------------------------------------
+# Exportação embutida (mesma lógica de exportar_limpo.py / exportar_data.py)
+# Embutida para o executável funcionar sozinho, sem Python instalado.
+# ---------------------------------------------------------------------------
+def _ler_csv(caminho):
+    with open(caminho, "r", encoding="utf-8-sig", newline="") as f:
+        cabecalho = f.readline()
+        separador = max(",;\t|", key=cabecalho.count)
+        f.seek(0)
+        return list(csv.DictReader(f, delimiter=separador))
+
+
+def _limpar_texto(texto):
+    if not isinstance(texto, str):
+        return texto
+    nfkd = unicodedata.normalize("NFKD", texto)
+    return "".join(c for c in nfkd if not unicodedata.combining(c)).upper()
+
+
+def _injetar_dialogo(data, file_id, novo_texto):
+    try:
+        indices = [int(i) for i in re.findall(r"\[(\d+)\]", str(file_id))]
+        temp = data["data"]
+        for i in range(len(indices) - 1):
+            temp = temp[indices[i]]
+        temp[indices[-1]] = _limpar_texto(novo_texto)
+    except Exception:
+        pass
+
+
+def _injetar_data(data, file_id, novo_texto):
+    try:
+        chaves = re.findall(r"\[(?:'([^']+)'|(\d+))\]", file_id)
+        temp = data
+        for i in range(len(chaves) - 1):
+            chave = chaves[i][0] if chaves[i][0] else int(chaves[i][1])
+            temp = temp[chave]
+        ultima = chaves[-1][0] if chaves[-1][0] else int(chaves[-1][1])
+        temp[ultima] = _limpar_texto(novo_texto)
+    except Exception:
+        pass
+
+
+def _exportar(csv_nome, json_nomes, injetar, work_translation, log):
+    csv_path = os.path.join(BASE_DIR, csv_nome)
+    if not os.path.exists(csv_path):
+        log("  [ERRO] planilha não encontrada: " + csv_nome + "\n")
+        return False
+    linhas = _ler_csv(csv_path)
     ok = True
-    for script in ("exportar_limpo.py", "exportar_data.py"):
-        path = os.path.join(BASE_DIR, script)
-        if not os.path.exists(path):
-            log("  [ERRO] script não encontrado: " + script + "\n")
-            return False
-        log("  rodando " + script + "...\n")
-        proc = subprocess.run(
-            [sys.executable, path],
-            cwd=BASE_DIR,
-            capture_output=True,
-            text=True,
-        )
-        if proc.stdout:
-            log("  " + proc.stdout.strip().replace("\n", "\n  ") + "\n")
-        # Os scripts de exportação imprimem o erro e saem com código 0,
-        # então o sucesso é confirmado pelo "✅" na saída — não pelo returncode.
-        if proc.returncode != 0 or "✅" not in (proc.stdout or ""):
-            log("  [ERRO] " + script + " não concluiu a exportação.\n")
-            if proc.stderr:
-                log("  " + proc.stderr.strip() + "\n")
-            ok = False
+    for nome in json_nomes:
+        caminho = os.path.join(work_translation, nome)
+        if not os.path.exists(caminho):
+            continue
+        with open(caminho, "r", encoding="utf-8") as f:
+            json_data = json.load(f)
+        contador = 0
+        for row in linhas:
+            if nome not in (row.get("File_ID") or ""):
+                continue
+            texto = row.get("Traducao_PTBR") or ""
+            if texto != "nan" and texto.strip() != "":
+                injetar(json_data, row["File_ID"], texto)
+                contador += 1
+        with open(caminho, "w", encoding="utf-8") as f:
+            json.dump(json_data, f, ensure_ascii=False, indent="\t")
+        log("  ✅ " + nome + " traduzido (" + str(contador) + " linhas)\n")
+    return ok
+
+
+def run_export(work_translation, log):
+    """Gera os arquivos traduzidos na pasta de trabalho temporária."""
+    ok = _exportar(
+        "TRABALHO_BASE_ESPANHOL.csv", PRETRANSLATED,
+        _injetar_dialogo, work_translation, log,
+    )
+    ok = _exportar(
+        "TRABALHO_DATA.csv", GENERATED,
+        _injetar_data, work_translation, log,
+    ) and ok
     return ok
 
 
@@ -171,24 +302,39 @@ def apply_patch(game_root, log):
     backup_dir = make_backup(found, game_root)
     log("Backup dos originais em:\n  " + backup_dir + "\n")
 
-    # Os data.json originais precisam estar em Translation/ para o exportador
-    for name in GENERATED:
-        if name in found:
-            shutil.copy2(found[name], os.path.join(TRANSLATION_DIR, name))
-    log("Originais copiados para Translation/ para gerar o patch...\n")
+    # Pasta de trabalho temporária: diálogos traduzidos do projeto +
+    # data.json/data_fix.json originais do jogo, para gerar o patch
+    # sem escrever dentro do programa/pacote.
+    work_dir = tempfile.mkdtemp(prefix="ufs-ptbr-")
+    work_translation = os.path.join(work_dir, "Translation")
+    os.makedirs(work_translation)
+    try:
+        for name in PRETRANSLATED:
+            shutil.copy2(os.path.join(TRANSLATION_DIR, name),
+                         os.path.join(work_translation, name))
+        for name in GENERATED:
+            if name in found:
+                shutil.copy2(found[name], os.path.join(work_translation, name))
 
-    if not run_export_scripts(log):
-        return False, "A exportação falhou. Os originais estão salvos no backup e nada foi alterado no jogo."
+        if not run_export(work_translation, log):
+            return False, "A exportação falhou. Os originais estão salvos no backup e nada foi alterado no jogo."
 
-    # Copia os arquivos traduzidos gerados para os lugares originais
-    for name in NEEDED_FILES:
-        if name not in found:
-            continue
-        src = os.path.join(TRANSLATION_DIR, name)
-        if not os.path.exists(src):
-            return False, "Arquivo traduzido não foi gerado: " + name
-        shutil.copy2(src, found[name])
-        log("  aplicado: " + name + "\n")
+        # Copia os arquivos traduzidos gerados para os lugares originais
+        for name in NEEDED_FILES:
+            if name not in found:
+                continue
+            src = os.path.join(work_translation, name)
+            if not os.path.exists(src):
+                return False, "Arquivo traduzido não foi gerado: " + name
+            shutil.copy2(src, found[name])
+            log("  aplicado: " + name + "\n")
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+    # Menu e opções são imagens: aplica as versões PT-BR junto
+    menu_applied = apply_menu_images(game_root, found, backup_dir, log)
+    if menu_applied:
+        log("Menu em português aplicado (" + str(menu_applied) + " imagens).\n")
 
     return True, "Tradução aplicada com sucesso!\nBackup dos originais em: " + backup_dir
 
@@ -205,6 +351,16 @@ def restore_backup(backup_dir, game_root, log):
         if dest:
             shutil.copy2(src, dest)
             restored.append(name)
+    # Imagens do menu originais, se o backup tiver
+    backup_images = os.path.join(backup_dir, "images")
+    if os.path.isdir(backup_images):
+        images_dir = find_images_dir(game_root, find_game_files(game_root))
+        if images_dir:
+            for name in MENU_IMAGES:
+                src = os.path.join(backup_images, name)
+                if os.path.exists(src):
+                    shutil.copy2(src, os.path.join(images_dir, name))
+                    restored.append("images/" + name)
     return restored
 
 
@@ -384,8 +540,8 @@ if __name__ == "__main__":
     if not os.path.isdir(TRANSLATION_DIR):
         messagebox.showerror(
             "Projeto incompleto",
-            "Não achei a pasta Translation/ ao lado do launcher.\n"
-            "Baixe o projeto completo e rode o launcher de dentro dele.",
+            "Não achei os arquivos da tradução.\n"
+            "Baixe o pacote completo de novo e abra o programa de dentro dele.",
         )
         sys.exit(1)
     Launcher().mainloop()
