@@ -1,99 +1,146 @@
-# 🪐 Tradução PT-BR: Universe for Sale
+# 🪐 Universe for Sale — Tradução PT-BR
 
-**Status:** TRADUÇÃO COMPLETA — aguardando teste no jogo | **Última atualização:** 10/12/2026
+**Status:** ✅ TRADUÇÃO COMPLETA E TESTADA NO JOGO | **Versão:** 1.0 | **Atualizado:** 13/12/2026
 
-> Projeto de fã para traduzir o jogo de aventura narrativa **Universe for Sale**, da Tmesis Studio, para o Português Brasileiro (PT-BR). O objetivo é tornar a história completa acessível à comunidade brasileira.
+Projeto de fã que traduz **Universe for Sale**, da Tmesis Studio, para o
+Português Brasileiro: diálogos, interações, menus e tela de opções.
 
-> 💙 **Apoie os desenvolvedores.** O jogo já foi distribuído **de graça na Epic Games** e vive entrando em promoção — se puder, compre e apoie a Tmesis Studio. A tradução é gratuita e **não verifica como você conseguiu o jogo**; só pedimos que, se gostar dele, apoie quem fez.
+![Menu de opções em português](capturas/01-opcoes-ptbr.jpg)
 
-## 🎮 Para jogar em PT-BR (versão final — launcher)
+![Casa de Chá Hinon](capturas/03-casa-de-cha.jpg)
 
-Esta página é o **projeto** (o processo, as ferramentas, os créditos). A versão final para quem só quer jogar é o **launcher**:
+![Criando um universo](capturas/08-criando-universo.jpg)
 
-1. Baixe o lançamento (release) do projeto no GitHub — é o projeto inteiro zipado.
-2. Deixe o idioma do jogo em **espanhol** (o patch substitui os textos em espanhol por PT-BR).
-3. Rode o launcher: `python launcher.py` (precisa do Python 3 instalado).
-4. O launcher mostra uma janelinha: clique em **Procurar** (ou **Detectar automaticamente**) e escolha a pasta do jogo instalado.
-5. Clique em **APLICAR TRADUÇÃO**. O launcher faz backup dos arquivos originais, gera os arquivos traduzidos e copia tudo para a pasta do jogo — sozinho.
-6. Abra o jogo e bom jogo! Se quiser voltar ao original, o launcher tem o botão **Restaurar backup**.
+> 🎬 **Vídeo de apresentação (59s):** baixe
+> `universe-for-sale-ptbr-divulgacao-v2.mp4` nos arquivos da release v1.0.
 
-> ⚠️ Faça backup dos arquivos originais do jogo antes de qualquer coisa — o launcher já faz isso automaticamente, mas nunca é demais lembrar.
+> 💙 **Apoie os desenvolvedores.** O jogo já foi distribuído de graça na
+> Epic Games e vive entrando em promoção. A tradução é gratuita e **não
+> verifica como você conseguiu o jogo**; se puder e gostar, compre e apoie
+> a Tmesis Studio.
 
-Não precisa entender nada de planilha, script ou JSON. O launcher é o caminho simples. Quem quiser saber o que acontece por trás da tradução, o processo completo está em [`PROCESSO.md`](PROCESSO.md) — vale a leitura, porque traduzir um jogo não é tão fácil quanto parece.
+## 🎮 Como instalar
+
+1. Na página de **Releases**, baixe o arquivo do seu sistema:
+   - **Windows:** `UniverseForSale-PTBR.exe` (arquivo separado, direto
+     na release — não está dentro do zip)
+   - **Linux:** `universe-for-sale-ptbr-v1.0.zip`, descompacte e use o
+     `UniverseForSale-PTBR-linux` de dentro dele
+2. No jogo, deixe o idioma em **espanhol**.
+3. Abra o programa.
+4. Escolha a pasta do jogo (botão **Procurar** ou **Detectar
+   automaticamente**) e clique em **APLICAR TRADUÇÃO**.
+5. Abra o jogo. Pronto.
+
+O programa faz backup dos arquivos originais sozinho. Para voltar ao
+original, abra ele de novo e clique em **Restaurar backup**.
 
 ## ✅ Progresso
 
 | Etapa | Status | Detalhes |
 | :--- | :--- | :--- |
-| Extração de texto | ✅ Completa | Diálogos e arquivos de sistema extraídos dos JSONs originais |
+| Extração de texto | ✅ Completa | Diálogos e sistema extraídos dos JSONs originais |
 | Tradução — Diálogos | ✅ Completa | 4.392 linhas traduzidas (100%) |
-| Tradução — Interações e sistema | ✅ Completa | 31 falas únicas traduzidas (pensamentos, descrições de objetos, placas) |
-| Revisão (QC) | ✅ Completa | Verificação automatizada + revisão contextual em 10/12/2026 — 45 correções aplicadas |
-| Launcher | ✅ Pronto | Testado em 10/12/2026 (aplicar, gerar patch e restaurar backup) |
-| Teste no jogo | ⏳ Pendente | Falta jogar o início com o patch aplicado e conferir os balões |
-| Criação do patch | ⏳ Pendente | Aguardando os arquivos `data.json` e `data_fix.json` originais do jogo |
+| Tradução — Interações e sistema | ✅ Completa | 31 falas únicas (pensamentos, objetos, placas) |
+| Menus e opções | ✅ Completa | Menu principal, cardápio de chás e opções em PT-BR |
+| Revisão (QC) | ✅ Completa | Verificação automatizada + revisão contextual — 45 correções |
+| Programa | ✅ Pronto | Executável de um clique, com backup e restauração; não precisa instalar nada |
+| Teste no jogo | ✅ Feito | Joguei e gravei 46 min em 13/12/2026: menus, diálogos e balões em português, sem espanhol restante encontrado |
+
+## 🖼️ Mais capturas
+
+![Intro da Lila](capturas/02-intro-lila.jpg)
+![Diálogo do Hinon](capturas/04-dialogo-hinon.jpg)
+![Diálogo com cliente](capturas/05-dialogo-cliente.jpg)
+![Diálogo do encapuzado](capturas/06-dialogo-encapuzado.jpg)
+![Diálogo do Bandar](capturas/07-dialogo-bandar.jpg)
 
 ## 🛠️ Como foi feito
 
-1. **Extração** — scripts em Python varrem os arquivos JSON do jogo e geram duas planilhas de trabalho:
-   - `TRABALHO_BASE_ESPANHOL.csv` — diálogos (`dlg_choose_es.json` e `dlg_dialoghi_es.json`)
-   - `TRABALHO_DATA.csv` — interações de cenário e sistema (`data.json` e `data_fix.json`)
-2. **Tradução** — a base de referência é o **espanhol**, não o inglês. A escolha foi deliberada: o espanhol permite uma adaptação mais fluida e um melhor ajuste do texto nos balões de diálogo, evitando cortes. O controle é feito nas planilhas (e no Google Sheets).
-3. **Compatibilidade de fonte** — a fonte nativa do jogo (Construct 3) não lida bem com acentos e minúsculas. Na exportação, o texto é convertido para **MAIÚSCULAS e sem acentos** (ex.: "MAMÃE" → "MAMAE") de forma automática. Na planilha, a tradução fica em português normal, com acentos.
-4. **Exportação** — o `ATUALIZAR_GAME.bat` executa os dois scripts de exportação (`exportar_limpo.py` para os diálogos e `exportar_data.py` para o sistema) e injeta as traduções nos arquivos da pasta `Translation/`, sem perda de dados.
-5. **Revisão (QC)** — verificação automatizada (nenhuma linha vazia, nenhum resto de espanhol, consistência das falas repetidas, tamanho das frases para o balão) e revisão contextual por amostragem. Detalhes e a lista completa de correções estão em [`revisao-universe-for-sale.md`](revisao-universe-for-sale.md).
+1. **Extração** — scripts em Python varrem os JSONs do jogo e geram as
+   planilhas de trabalho (`TRABALHO_BASE_ESPANHOL.csv` e `TRABALHO_DATA.csv`).
+2. **Tradução** — a base é o **espanhol**, não o inglês: adaptação mais
+   fluida e melhor ajuste nos balões de diálogo.
+3. **Fonte do jogo** — a fonte nativa (Construct 3) não lida bem com
+   acentos; na exportação o texto vira **MAIÚSCULAS sem acentos**
+   ("MAMÃE" → "MAMAE"). Na planilha, a tradução fica em português normal.
+4. **Menus são imagens** — menu e opções são sprites por idioma; as
+   versões em PT-BR foram editadas sobre a faixa do espanhol, com a fonte
+   do próprio jogo, e o launcher as aplica junto.
+5. **Revisão (QC)** — nenhuma linha vazia, nenhum resto de espanhol,
+   consistência e tamanho dos balões. Detalhes em
+   [`revisao-universe-for-sale.md`](revisao-universe-for-sale.md) e processo
+   completo em [`PROCESSO.md`](PROCESSO.md).
 
-O processo completo, com números e ferramentas, está documentado em [`PROCESSO.md`](PROCESSO.md).
+O programa é um executável único, com tudo embutido.
 
-## 📦 Arquivos do projeto
+## ⚠️ Limitações conhecidas
 
-```
-Universe-for-Sale-PTBR-Translation/
-├── README.md                          Guia do projeto (este arquivo)
-├── PROCESSO.md                        Processo completo, passo a passo
-├── revisao-universe-for-sale.md       Relatório da revisão (10/12/2026)
-├── launcher.py                        Launcher gráfico — a versão final para os jogadores
-├── TRABALHO_BASE_ESPANHOL.csv         Planilha mestre — diálogos (4.392 linhas)
-├── TRABALHO_DATA.csv                  Planilha — interações e sistema
-├── Translation/
-│   ├── dlg_choose_es.json             Escolhas e ramificações (PT-BR)
-│   ├── dlg_dialoghi_es.json           Corpo principal dos diálogos (PT-BR)
-│   ├── data.json                      Interações e sistema (gerado na exportação)
-│   └── data_fix.json                  Interações e sistema (gerado na exportação)
-├── exportar_limpo.py                  Exporta os diálogos (maiúsculas, sem acento)
-├── exportar_data.py                   Exporta interações e sistema
-├── exportar_json.py                   Exporta os diálogos (com acentos, para conferência)
-├── importar_data.py                   Extrai os textos de data.json/data_fix.json
-├── import json.py                     Extrai os textos dos diálogos
-└── ATUALIZAR_GAME.bat                 Executa as duas exportações de uma só vez
-```
+- Nas opções, os valores **NAO/SIM** aparecem sem acento (limitação da
+  fonte/imagem do jogo).
+- Todo o texto do jogo aparece em maiúsculas e sem acentos, pela fonte
+  original — é assim também nos outros idiomas.
 
-## 🔧 Instalação manual (alternativa, sem o launcher)
+## 🐛 Achou um erro? Me conta!
 
-Se preferir fazer na mão em vez de usar o launcher:
+Um print da tela já ajuda muito. Vale contar:
 
-1. Instale o jogo (Epic Games Store ou Steam) e deixe o idioma em **espanhol** — o patch substitui os textos em espanhol por PT-BR.
-2. Baixe este repositório.
-3. Copie os arquivos `data.json` e `data_fix.json` **originais** da pasta do jogo instalado para a pasta `Translation/` do projeto.
-4. Execute o `ATUALIZAR_GAME.bat` (ou os scripts `exportar_limpo.py` e `exportar_data.py`). Os arquivos traduzidos serão gerados na pasta `Translation/`.
-5. Substitua os arquivos correspondentes na pasta do jogo pelos arquivos gerados.
-6. Abra o jogo e confira os balões de diálogo e as interações em PT-BR.
+- texto ainda em **espanhol**;
+- frase **estranha** ou sem sentido;
+- texto **cortado** no balão de diálogo;
+- **erro de português**.
+
+### O que mandar
+
+1. **Print ou foto da tela**, se conseguir (no teclado, a tecla
+   *Print Screen* copia a tela; depois é só colar).
+2. **Onde foi**: o lugar do jogo e quem estava falando.
+3. **O que está escrito** e, se souber, **o que deveria ser**.
+
+Exemplo prontinho, é só copiar e trocar:
+
+> **Onde:** Casa de Chá, falando com o Hinon
+> **Está escrito:** "NAO QUERO CHA AGORA"
+> **Deveria ser:** "NÃO QUERO CHÁ AGORA" — ou só conte que achou estranho
+
+### Como mandar pelo GitHub (passo a passo)
+
+O GitHub é o site onde este projeto mora. Lá, um aviso de erro se
+chama **Issue** — pense nela como **um bilhete público para o autor**:
+você escreve, eu leio e corrijo nas próximas versões.
+
+1. Crie uma conta grátis em https://github.com/signup (leva 1 minuto,
+   só pede e-mail e senha).
+2. Volte para a página deste projeto e clique na aba **Issues**, no topo.
+3. Clique no botão verde **New issue**.
+4. No título, escreva algo simples, por exemplo:
+   `Texto em espanhol na Casa de Chá`
+5. Na caixa grande, cole o print (se tiver) e conte onde foi, como no
+   exemplo acima.
+6. Clique em **Submit new issue** para enviar. Pronto!
+
+Obrigado por ajudar a deixar a tradução cada vez melhor! 💙
 
 ## 👥 Créditos
 
-- **Liderança, tradução e ferramentas:** DouglasSVieira
-- **Revisão e QC assistidos por IA:** Muse (Chiclete) — tradução das interações de cenário, revisão de consistência e verificação automatizada (10/12/2026)
+- **Liderança, tradução dos diálogos, ferramentas e teste no jogo:**
+  DouglasSVieira
+- **Revisão e QC assistidos por IA:** Muse (Chiclete) — tradução das
+  interações de cenário, revisão de consistência e verificação
+  automatizada
 
-A tradução dos diálogos (4.392 linhas) é trabalho autoral do tradutor. O uso de IA na revisão e nas interações de cenário está declarado aqui por transparência.
+A tradução dos diálogos (4.392 linhas) é trabalho autoral do tradutor.
+O uso de IA na revisão está declarado por transparência.
 
 ## 💙 Ajudar o projeto (opcional)
 
-O projeto é gratuito e sempre será — ninguém é obrigado a pagar nada por ele. Se você gostou da tradução e quiser ajudar o tradutor a continuar, pode fazer uma doação via Pix (qualquer valor):
-
-- **Chave Pix:** _(a definir)_
-
-Muito obrigado por baixar, jogar e compartilhar este projeto. A tradução só existe porque tem gente que joga, lê e espalha a palavra.
+O projeto é gratuito e sempre será. Se você gostou e quiser ajudar o
+tradutor a continuar traduzindo jogos, uma doação via Pix é bem-vinda —
+é só clicar no botão **"Doar com Pix (opcional)"** dentro do programa,
+que copia a chave para você. Obrigado por jogar e compartilhar!
 
 ## ⚠️ Aviso legal
 
-Projeto de fã, sem fins lucrativos. Este repositório **não contém arquivos proprietários do jogo** (como binários ou pacotes), apenas scripts de ferramentas e os arquivos de texto traduzidos, para fins de estudo e colaboração. Universe for Sale © Tmesis Studio. Se você gostou do jogo, compre-o e apoie os desenvolvedores.
+Projeto de fã, sem fins lucrativos. Não contém arquivos proprietários do
+jogo, apenas textos traduzidos, imagens de menu editadas e ferramentas.
+Universe for Sale © Tmesis Studio.
