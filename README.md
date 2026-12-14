@@ -7,6 +7,10 @@ Português Brasileiro: diálogos, interações, menus e tela de opções.
 
 ![Menu de opções em português](capturas/01-opcoes-ptbr.jpg)
 
+> 📷 Na foto aparece **Português** porque a tradução ocupa o lugar do
+> espanhol: antes de instalar, a opção se chama **Español**; depois de
+> instalar, a mesma opção vira **Português**.
+
 ![Casa de Chá Hinon](capturas/03-casa-de-cha.jpg)
 
 ![Criando um universo](capturas/08-criando-universo.jpg)
@@ -26,13 +30,16 @@ Português Brasileiro: diálogos, interações, menus e tela de opções.
      na release — não está dentro do zip)
    - **Linux:** `universe-for-sale-ptbr-v1.0.1.zip`, descompacte e use o
      `UniverseForSale-PTBR-linux` de dentro dele
-2. No jogo, deixe o idioma em **espanhol**.
-3. Abra o programa.
-4. O programa procura o jogo sozinho ao abrir (Steam, Epic, Heroic,
+2. Abra o programa.
+3. O programa procura o jogo sozinho ao abrir (Steam, Epic, Heroic,
    GOG e, se precisar, vasculha os discos — pode demorar um pouco,
    dá para cancelar). Confira a pasta encontrada e clique em
    **APLICAR TRADUÇÃO**. Se ele não achar, use o botão **Procurar**.
-5. Abra o jogo. Pronto.
+4. Abra o jogo e, nas opções, selecione **Português**. Pronto.
+   (A tradução ocupa o lugar do espanhol: antes de instalar, essa
+   opção se chama **Español**; depois de instalar, ela vira
+   **Português**. Se o jogo já estava em Español antes, ele já está
+   no lugar certo.)
 
 O programa faz backup dos arquivos originais sozinho. Para voltar ao
 original, abra ele de novo e clique em **Restaurar backup**.

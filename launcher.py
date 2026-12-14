@@ -689,10 +689,11 @@ CREDITS = """Universe for Sale — Tradução PT-BR
 
 Projeto de fã, sem fins lucrativos, feito para a comunidade brasileira.
 
-Tradução, ferramentas e liderança do projeto:
-  DouglasSVieira
+Tradução:
+  Douglas Smolareck Vieira (DouglasSVieira no GitHub)
+  A tradução inteira foi feita por ele.
 
-Revisão e QC assistidos por IA:
+Revisão e montagem do programa, com ajuda de IA:
   Muse (Chiclete)
 
 O jogo já foi distribuído de graça na Epic Games — se puder, compre e apoie os desenvolvedores (Tmesis Studio).
@@ -936,7 +937,7 @@ class Launcher(tk.Tk):
             return
         self._log("\n" + msg + "\n")
         if ok:
-            messagebox.showinfo("Pronto!", msg + "\n\nAbra o jogo com o idioma em espanhol e bom jogo!")
+            messagebox.showinfo("Pronto!", msg + "\n\nAbra o jogo, selecione Português nas opções (a tradução ocupa o lugar do espanhol) e bom jogo!")
             self._credits()
         else:
             messagebox.showwarning("Não foi possível aplicar", msg)
