@@ -24,8 +24,12 @@ Como empacotar (para o mantenedor):
     exportar_*.py ficam no pacote só para transparência
 """
 
+import base64
 import csv
 import json
+import queue
+import string
+import threading
 import os
 import re
 import shutil
@@ -33,15 +37,88 @@ import sys
 import tempfile
 import unicodedata
 import tkinter as tk
-from tkinter import filedialog, messagebox, scrolledtext
+from tkinter import filedialog, messagebox, scrolledtext, ttk
 from datetime import datetime
 
 # ---------------------------------------------------------------------------
 # Configuração — o mantenedor edita aqui
 # ---------------------------------------------------------------------------
 PIX_KEY = "3dcc0edc-872a-4435-b6c1-6ce62b93a08c"  # chave aleatoria do mantenedor (doacao opcional)
+
+# Código Pix "copia e cola" (BR Code/EMV, sem valor fixo: quem doa
+# escolhe quanto) e o QR Code dele, embutido em base64 para o
+# executável continuar autossuficiente. Ninguém precisa digitar a chave.
+PIX_COPIA_E_COLA = "00020126580014br.gov.bcb.pix01363dcc0edc-872a-4435-b6c1-6ce62b93a08c5204000053039865802BR5916DOUGLAS S VIEIRA6011SANTA MARIA62070503***6304B98F"
+PIX_QR_PNG_B64 = (
+    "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"
+)
 PROJECT_NAME = "Universe for Sale — Tradução PT-BR"
-PROJECT_VERSION = "1.0"
+PROJECT_VERSION = "1.0.1"
 
 # Arquivos do jogo que o patch precisa encontrar (nomes exatos).
 # data_fix.json é OPCIONAL: a versão da Epic/Heroic não tem esse arquivo
@@ -108,33 +185,274 @@ def find_game_files(game_root):
     return found
 
 
-def detect_game_dir():
-    """Tenta adivinhar onde o jogo está instalado (Steam / Epic / Heroic).
 
-    Retorna o primeiro caminho que contenha ao menos um dos arquivos
-    do patch, ou None se não achar nada.
-    """
+# ---------------------------------------------------------------------------
+# Detecção automática do jogo
+# ---------------------------------------------------------------------------
+# Pastas que a varredura completa pula: sistema, caches e lixo que só
+# atrasaria a busca (o jogo nunca mora nelas).
+_SKIP_DIRS = {
+    "windows", "$recycle.bin", "system volume information", "recovery",
+    "appdata", "node_modules", ".git", ".cache", "cache", "temp", "tmp",
+    "__pycache__", ".venv", "venv", ".tox", "site-packages",
+    "programdata", "perflogs", ".steam_linux", "snap", "proc", "sys",
+    "dev", "run", "var", "usr", "etc", "boot", "lib", "lib64",
+}
+# Subpastas genéricas onde os arquivos do jogo podem morar; a raiz do
+# jogo é a pasta acima delas.
+_GENERIC_SUBDIRS = {"data", "www", "game", "files", "assets"}
+
+
+def _norm_name(name):
+    """Nome da pasta sem espaços/pontuação, minúsculo (p/ comparar)."""
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def _is_game_folder_name(name):
+    return _norm_name(name).startswith("universeforsale")
+
+
+def _has_game_markers(filenames):
+    """Arquivos que só este jogo tem juntos na mesma pasta."""
+    names = set(filenames)
+    return "dlg_dialoghi_es.json" in names and (
+        "data.json" in names or "dlg_choose_es.json" in names
+    )
+
+
+def _game_root_from(path):
+    """Sobe pastas genéricas (data/, www/...) até a raiz do jogo."""
+    root = path
+    for _ in range(3):
+        if os.path.basename(root).lower() in _GENERIC_SUBDIRS:
+            parent = os.path.dirname(root)
+            if parent and parent != root:
+                root = parent
+                continue
+        break
+    return root
+
+
+def _valid_game_dir(path):
+    """Pasta existe e contém os arquivos obrigatórios do jogo."""
+    if not path or not os.path.isdir(path):
+        return False
+    found = find_game_files(path)
+    return all(name in found for name in REQUIRED_FILES)
+
+
+def _steam_library_paths():
+    """Bibliotecas Steam (registro no Windows + libraryfolders.vdf)."""
+    steam_roots = []
     home = os.path.expanduser("~")
-    candidates = []
     if sys.platform.startswith("win"):
-        for drive in ("C:", "D:", "E:"):
-            candidates += [
-                os.path.join(drive, "Program Files (x86)", "Steam", "steamapps", "common", "Universe for Sale"),
-                os.path.join(drive, "Program Files", "Steam", "steamapps", "common", "Universe for Sale"),
-                os.path.join(drive, "Program Files", "Epic Games", "Universe for Sale"),
-                os.path.join(drive, "Epic Games", "Universe for Sale"),
+        try:
+            import winreg
+            for hive, subkey in (
+                (winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam"),
+                (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam"),
+            ):
+                try:
+                    with winreg.OpenKey(hive, subkey) as key:
+                        for value_name in ("SteamPath", "InstallPath"):
+                            try:
+                                value, _ = winreg.QueryValueEx(key, value_name)
+                                if value:
+                                    steam_roots.append(value.replace("/", os.sep))
+                            except OSError:
+                                pass
+                except OSError:
+                    pass
+        except ImportError:
+            pass
+        for drive in string.ascii_uppercase[2:]:
+            steam_roots += [
+                drive + r":\Program Files (x86)\Steam",
+                drive + r":\Program Files\Steam",
+                drive + r":\Steam",
+                drive + r":\SteamLibrary",
             ]
     else:
-        candidates += [
-            os.path.join(home, ".local", "share", "Steam", "steamapps", "common", "Universe for Sale"),
-            os.path.join(home, ".steam", "steam", "steamapps", "common", "Universe for Sale"),
-            os.path.join(home, "Games", "Heroic", "Universe for Sale"),
-            os.path.join(home, "Games", "Universe for Sale"),
+        steam_roots += [
+            os.path.join(home, ".local", "share", "Steam"),
+            os.path.join(home, ".steam", "steam"),
+            os.path.join(home, ".var", "app", "com.valvesoftware.Steam",
+                         ".local", "share", "Steam"),
         ]
-    for path in candidates:
-        if os.path.isdir(path) and find_game_files(path):
-            return path
-    return None
+    libraries = []
+    for root in steam_roots:
+        if root and root not in libraries:
+            libraries.append(root)
+        vdf = os.path.join(root, "steamapps", "libraryfolders.vdf")
+        try:
+            with open(vdf, encoding="utf-8", errors="ignore") as fh:
+                for match in re.findall(r'"path"\s+"([^"]+)"', fh.read()):
+                    lib = match.replace("\\\\", "\\")
+                    if lib not in libraries:
+                        libraries.append(lib)
+        except OSError:
+            pass
+    return libraries
+
+
+def _known_candidates():
+    """Lugares conhecidos: Steam, Epic, Heroic, GOG e pastas comuns."""
+    home = os.path.expanduser("~")
+    candidates = []
+
+    def add(path):
+        if path and path not in candidates:
+            candidates.append(path)
+
+    for lib in _steam_library_paths():
+        common = os.path.join(lib, "steamapps", "common")
+        add(os.path.join(common, "Universe for Sale"))
+        try:
+            for entry in os.scandir(common):
+                if entry.is_dir() and _is_game_folder_name(entry.name):
+                    add(entry.path)
+        except OSError:
+            pass
+
+    if sys.platform.startswith("win"):
+        # Epic: manifestos JSON dizem onde cada jogo foi instalado.
+        manifests = r"C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests"
+        try:
+            for entry in os.scandir(manifests):
+                if entry.name.lower().endswith(".item"):
+                    try:
+                        with open(entry.path, encoding="utf-8",
+                                  errors="ignore") as fh:
+                            data = json.load(fh)
+                        if "universe" in str(data.get("DisplayName", "")).lower():
+                            add(data.get("InstallLocation"))
+                    except (OSError, ValueError):
+                        pass
+        except OSError:
+            pass
+        for drive in string.ascii_uppercase[2:]:
+            for base in ("Epic Games", "GOG Games", "Games", "Heroic"):
+                add(os.path.join(drive + ":\\", base, "Universe for Sale"))
+    else:
+        for base in (
+            os.path.join(home, "Games", "Heroic"),
+            os.path.join(home, "Games"),
+            os.path.join(home, "GOG Games"),
+            os.path.join(home, ".local", "share", "lutris", "runners"),
+        ):
+            add(os.path.join(base, "Universe for Sale"))
+            try:
+                for entry in os.scandir(base):
+                    if entry.is_dir() and _is_game_folder_name(entry.name):
+                        add(entry.path)
+            except OSError:
+                pass
+    return candidates
+
+
+def detect_known_game_dirs():
+    """Só os lugares conhecidos (rápido). Lista de pastas válidas."""
+    return [p for p in _known_candidates() if _valid_game_dir(p)]
+
+
+def detect_game_dir():
+    """Compatibilidade: primeira pasta conhecida válida, ou None."""
+    found = detect_known_game_dirs()
+    return found[0] if found else None
+
+
+def _scan_roots():
+    """Discos/pastas onde a varredura completa procura."""
+    roots = []
+    if sys.platform.startswith("win"):
+        for drive in string.ascii_uppercase[2:]:
+            root = drive + ":\\"
+            if os.path.isdir(root):
+                roots.append(root)
+    else:
+        home = os.path.expanduser("~")
+        roots.append(home)
+        for base in ("/mnt", "/media", "/run/media", "/opt"):
+            try:
+                for entry in os.scandir(base):
+                    if entry.is_dir(follow_symlinks=False):
+                        roots.append(entry.path)
+            except OSError:
+                pass
+    return roots
+
+
+def scan_for_game(roots=None, cancel_event=None, progress_cb=None,
+                  max_depth=14):
+    """Varredura completa dos discos atrás da pasta do jogo.
+
+    Procura pasta com nome Universe for Sale* válida ou pasta com os
+    arquivos-marcadores do jogo. Pula sistema/caches, não segue links,
+    respeita cancel_event e avisa progresso via progress_cb(pasta, n).
+    Retorna lista de raízes do jogo encontradas (sem repetir).
+    """
+    if roots is None:
+        roots = _scan_roots()
+    results = []
+    seen_roots = set()
+    visited = 0
+
+    def register(path):
+        root = os.path.normpath(_game_root_from(path))
+        key = os.path.normcase(root)
+        if key not in seen_roots:
+            seen_roots.add(key)
+            results.append(root)
+
+    for start in roots:
+        if cancel_event is not None and cancel_event.is_set():
+            break
+        if not os.path.isdir(start):
+            continue
+        stack = [(start, 0)]
+        while stack:
+            if cancel_event is not None and cancel_event.is_set():
+                break
+            path, depth = stack.pop()
+            visited += 1
+            if progress_cb is not None and visited % 400 == 0:
+                progress_cb(path, visited)
+            try:
+                with os.scandir(path) as it:
+                    entries = list(it)
+            except OSError:
+                continue
+            filenames = [e.name for e in entries if _safe_is_file(e)]
+            if _has_game_markers(filenames):
+                register(path)
+                continue  # achou: não desce mais nesta pasta
+            if depth >= max_depth:
+                continue
+            for entry in entries:
+                try:
+                    if not entry.is_dir(follow_symlinks=False):
+                        continue
+                except OSError:
+                    continue
+                name = entry.name
+                if name.lower() in _SKIP_DIRS:
+                    continue
+                if name.startswith("backup-traducao-ptbr-"):
+                    continue
+                if _is_game_folder_name(name):
+                    if _valid_game_dir(entry.path):
+                        register(entry.path)
+                        continue
+                stack.append((entry.path, depth + 1))
+    return results
+
+
+def _safe_is_file(entry):
+    try:
+        return entry.is_file(follow_symlinks=False)
+    except OSError:
+        return False
+
 
 
 def make_backup(found, game_root):
@@ -394,7 +712,13 @@ class Launcher(tk.Tk):
         self.geometry("640x560")
         self.game_root = tk.StringVar()
         self.backup_dir = None
+        self._scan_cancel = None
+        self._scan_queue = None
+        self._scan_win = None
         self._build()
+        # Ao abrir, já procura o jogo sozinho: lugares conhecidos
+        # primeiro e, se não achar, varredura completa com progresso.
+        self.after(400, self._detect)
 
     def _build(self):
         pad = {"padx": 10, "pady": 5}
@@ -444,16 +768,151 @@ class Launcher(tk.Tk):
             self._check(path)
 
     def _detect(self):
-        path = detect_game_dir()
-        if path:
-            self.game_root.set(path)
-            self._log("Jogo encontrado em: " + path + "\n")
-            self._check(path)
+        """Procura o jogo: lugares conhecidos e depois os discos."""
+        if self._scan_win is not None:
+            return  # já está procurando
+        known = detect_known_game_dirs()
+        if len(known) == 1:
+            self._use_game_dir(known[0], "Jogo encontrado em: ")
+            return
+        if len(known) > 1:
+            self._pick_game_dir(known)
+            return
+        self._start_full_scan()
+
+    def _use_game_dir(self, path, prefix="Pasta do jogo: "):
+        self.game_root.set(path)
+        self._log(prefix + path + "\n")
+        self._check(path)
+
+    def _start_full_scan(self):
+        """Varredura completa em thread, com progresso e cancelar."""
+        self._scan_cancel = threading.Event()
+        self._scan_queue = queue.Queue()
+        cancel = self._scan_cancel
+        result_queue = self._scan_queue
+
+        win = tk.Toplevel(self)
+        win.title("Procurando o jogo")
+        win.geometry("440x190")
+        win.configure(bg="#1e1e2e")
+        win.transient(self)
+        self._scan_win = win
+        tk.Label(
+            win, text="Procurando o jogo no seu PC...",
+            font=("Segoe UI", 13, "bold"), bg="#1e1e2e", fg="#f5f5f5",
+        ).pack(pady=(16, 4))
+        tk.Label(
+            win,
+            text="Estou vasculhando os discos para você não precisar\n"
+                 "procurar pasta por pasta. Pode demorar um pouco.",
+            bg="#1e1e2e", fg="#cccccc", justify="center",
+        ).pack(pady=2)
+        bar = ttk.Progressbar(win, mode="indeterminate", length=360)
+        bar.pack(pady=10)
+        bar.start(12)
+        status = tk.Label(win, text="", bg="#1e1e2e", fg="#9a9ab0",
+                          font=("Segoe UI", 8))
+        status.pack(pady=2)
+        tk.Button(win, text="Cancelar", command=self._cancel_scan).pack(pady=8)
+        win.protocol("WM_DELETE_WINDOW", self._cancel_scan)
+        self._scan_status = status
+        self._log("Procurando o jogo nos discos...\n")
+
+        def progress(path, count):
+            result_queue.put(("progress", path, count))
+
+        def worker():
+            try:
+                found = scan_for_game(cancel_event=cancel,
+                                      progress_cb=progress)
+                result_queue.put(("done", found, cancel.is_set()))
+            except Exception as exc:  # noqa: BLE001
+                result_queue.put(("error", str(exc), False))
+
+        threading.Thread(target=worker, daemon=True).start()
+        self.after(120, self._poll_scan)
+
+    def _cancel_scan(self):
+        if self._scan_cancel is not None:
+            self._scan_cancel.set()
+
+    def _poll_scan(self):
+        if self._scan_queue is None:
+            return
+        try:
+            while True:
+                kind, payload, extra = self._scan_queue.get_nowait()
+                if kind == "progress":
+                    if self._scan_win is not None:
+                        shown = payload
+                        if len(shown) > 58:
+                            shown = "..." + shown[-55:]
+                        self._scan_status.configure(
+                            text="Vasculhando: " + shown)
+                elif kind == "done":
+                    self._finish_scan(payload, cancelled=extra)
+                    return
+                elif kind == "error":
+                    self._finish_scan([], cancelled=False, error=payload)
+                    return
+        except queue.Empty:
+            pass
+        self.after(120, self._poll_scan)
+
+    def _finish_scan(self, found, cancelled=False, error=None):
+        if self._scan_win is not None:
+            self._scan_win.destroy()
+            self._scan_win = None
+        self._scan_queue = None
+        self._scan_cancel = None
+        if cancelled:
+            self._log("Busca cancelada. Use o botão Procurar... "
+                      "para escolher a pasta na mão.\n")
+            return
+        if error:
+            self._log("Erro na busca automática: " + error + "\n")
+        if len(found) == 1:
+            self._use_game_dir(found[0], "Jogo encontrado em: ")
+        elif len(found) > 1:
+            self._log("Achei o jogo em mais de um lugar.\n")
+            self._pick_game_dir(found)
         else:
-            messagebox.showinfo(
+            self._log("Não encontrei o jogo nos discos.\n")
+            if messagebox.askyesno(
                 "Não encontrei",
-                "Não achei o jogo nos lugares comuns.\nUse o botão Procurar e escolha a pasta manualmente.",
-            )
+                "Vasculhei os discos e não achei o Universe for Sale.\n\n"
+                "Quer escolher a pasta do jogo manualmente?",
+            ):
+                self._browse()
+
+    def _pick_game_dir(self, options):
+        """Mais de uma instalação: o jogador escolhe qual usar."""
+        win = tk.Toplevel(self)
+        win.title("Achei mais de um jogo")
+        win.geometry("560x300")
+        win.configure(bg="#1e1e2e")
+        win.transient(self)
+        tk.Label(
+            win, text="Achei o jogo em mais de um lugar. Qual usar?",
+            font=("Segoe UI", 12, "bold"), bg="#1e1e2e", fg="#f5f5f5",
+        ).pack(pady=10)
+        listbox = tk.Listbox(win, height=8, bg="#2a2a3e", fg="#f5f5f5",
+                             selectbackground="#4a4a6e")
+        listbox.pack(fill="both", expand=True, padx=12, pady=4)
+        for option in options:
+            listbox.insert("end", option)
+        listbox.selection_set(0)
+
+        def choose(_event=None):
+            selection = listbox.curselection()
+            if selection:
+                chosen = options[selection[0]]
+                win.destroy()
+                self._use_game_dir(chosen, "Jogo escolhido: ")
+
+        listbox.bind("<Double-Button-1>", choose)
+        tk.Button(win, text="Usar esta pasta", command=choose).pack(pady=8)
 
     def _check(self, path):
         found = find_game_files(path)
@@ -514,6 +973,11 @@ class Launcher(tk.Tk):
         tk.Button(win, text="Fechar", command=win.destroy).pack(pady=5)
 
     def _pix(self):
+        """Janela de doação: QR Code para escanear + botão de copiar.
+
+        Ninguém precisa digitar a chave: ou aponta a câmera do app do
+        banco para o QR, ou clica em copiar e cola no banco.
+        """
         if not PIX_KEY:
             messagebox.showinfo(
                 "Pix",
@@ -521,12 +985,62 @@ class Launcher(tk.Tk):
                 "A doação é opcional — o projeto é gratuito e sempre será.",
             )
             return
-        self.clipboard_clear()
-        self.clipboard_append(PIX_KEY)
-        messagebox.showinfo(
-            "Pix copiado",
-            "Chave Pix copiada:\n" + PIX_KEY + "\n\nMuito obrigado por ajudar o projeto!",
+        win = tk.Toplevel(self)
+        win.title("Doar com Pix (opcional)")
+        win.geometry("400x560")
+        win.configure(bg="#1e1e2e")
+        win.transient(self)
+        tk.Label(
+            win, text="Doar com Pix (opcional)",
+            font=("Segoe UI", 15, "bold"), bg="#1e1e2e", fg="#f5f5f5",
+        ).pack(pady=(16, 4))
+        tk.Label(
+            win,
+            text="Aponte a câmera do app do banco para o QR Code\n"
+                 "ou copie a chave. Qualquer valor ajuda. Obrigado!",
+            bg="#1e1e2e", fg="#cccccc", justify="center",
+        ).pack(pady=4)
+        # QR embutido (PNG em base64); fundo branco para escanear fácil.
+        qr_image = tk.PhotoImage(data=base64.b64decode(PIX_QR_PNG_B64))
+        qr_image = qr_image.subsample(2, 2)
+        win._qr_image = qr_image  # manter referência viva
+        tk.Label(win, image=qr_image, bg="#ffffff",
+                 padx=10, pady=10).pack(pady=10)
+        tk.Label(
+            win, text="DOUGLAS S VIEIRA — chave aleatória ••••"
+                      + PIX_KEY[-4:],
+            bg="#1e1e2e", fg="#9a9ab0", font=("Segoe UI", 9),
+        ).pack(pady=2)
+
+        copy_btn = tk.Button(
+            win, text="Copiar chave Pix",
+            font=("Segoe UI", 12, "bold"), width=26,
         )
+        copy_btn.pack(pady=(12, 4))
+        code_btn = tk.Button(
+            win, text="Copiar código Pix (copia e cola)", width=26,
+        )
+        code_btn.pack(pady=4)
+
+        def copy_value(value, button, label):
+            self.clipboard_clear()
+            self.clipboard_append(value)
+            self.update()  # garante que a cópia fica no sistema
+            button.configure(text="Copiado! ✓")
+            win.after(2000, lambda: button.configure(text=label))
+
+        copy_btn.configure(
+            command=lambda: copy_value(PIX_KEY, copy_btn,
+                                       "Copiar chave Pix"))
+        code_btn.configure(
+            command=lambda: copy_value(
+                PIX_COPIA_E_COLA, code_btn,
+                "Copiar código Pix (copia e cola)"))
+        tk.Label(
+            win, text="O projeto é gratuito e sempre será. 💙",
+            bg="#1e1e2e", fg="#cccccc",
+        ).pack(pady=10)
+        tk.Button(win, text="Fechar", command=win.destroy).pack(pady=4)
 
     def _process(self):
         if os.path.exists(PROCESSO_FILE):
