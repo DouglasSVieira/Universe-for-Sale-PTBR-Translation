@@ -36,6 +36,7 @@ import shutil
 import sys
 import tempfile
 import unicodedata
+from collections import deque
 import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 from datetime import datetime
@@ -118,7 +119,7 @@ PIX_QR_PNG_B64 = (
     "iRwAWSIHQJbIAZAlcgBk/QOY7He+XS+AVwAAAABJRU5ErkJggg=="
 )
 PROJECT_NAME = "Universe for Sale — Tradução PT-BR"
-PROJECT_VERSION = "1.0.1"
+PROJECT_VERSION = "1.0.2"
 
 # Arquivos do jogo que o patch precisa encontrar (nomes exatos).
 # data_fix.json é OPCIONAL: a versão da Epic/Heroic não tem esse arquivo
@@ -197,6 +198,8 @@ _SKIP_DIRS = {
     "__pycache__", ".venv", "venv", ".tox", "site-packages",
     "programdata", "perflogs", ".steam_linux", "snap", "proc", "sys",
     "dev", "run", "var", "usr", "etc", "boot", "lib", "lib64",
+    "microsoft", "google", "mozilla", "adobe", "windowsapps",
+    "nvidia corporation", "intel", "amd", "packages", "$winreagent",
 }
 # Subpastas genéricas onde os arquivos do jogo podem morar; a raiz do
 # jogo é a pasta acima delas.
@@ -330,9 +333,70 @@ def _known_candidates():
                         pass
         except OSError:
             pass
+        # Registro de desinstalação + GOG: onde o Windows diz que o
+        # jogo foi instalado (rápido, sem varrer disco).
+        try:
+            import winreg
+            uninstall_roots = (
+                (winreg.HKEY_LOCAL_MACHINE,
+                 r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+                (winreg.HKEY_LOCAL_MACHINE,
+                 r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+                (winreg.HKEY_CURRENT_USER,
+                 r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
+            )
+            for hive, subkey in uninstall_roots:
+                try:
+                    with winreg.OpenKey(hive, subkey) as root_key:
+                        index = 0
+                        while True:
+                            try:
+                                name = winreg.EnumKey(root_key, index)
+                            except OSError:
+                                break
+                            index += 1
+                            try:
+                                with winreg.OpenKey(root_key, name) as key:
+                                    display, _ = winreg.QueryValueEx(
+                                        key, "DisplayName")
+                                    if "universe for sale" not in str(display).lower():
+                                        continue
+                                    for value_name in ("InstallLocation",
+                                                       "DisplayIcon"):
+                                        try:
+                                            value, _ = winreg.QueryValueEx(
+                                                key, value_name)
+                                        except OSError:
+                                            continue
+                                        if value:
+                                            value = str(value).strip('"').split(",")[0]
+                                            add(value if os.path.isdir(value)
+                                                else os.path.dirname(value))
+                            except OSError:
+                                continue
+                except OSError:
+                    pass
+        except ImportError:
+            pass
+        # Pastas comuns do usuário e Program Files (só o 1º nível).
+        for base in (os.path.join(home, "Desktop"),
+                     os.path.join(home, "Downloads"),
+                     os.path.join(home, "Documents"),
+                     os.path.join(home, "Games"),
+                     r"C:\Program Files (x86)", r"C:\Program Files"):
+            add(os.path.join(base, "Universe for Sale"))
+            try:
+                for entry in os.scandir(base):
+                    if entry.is_dir() and _is_game_folder_name(entry.name):
+                        add(entry.path)
+            except OSError:
+                pass
         for drive in string.ascii_uppercase[2:]:
-            for base in ("Epic Games", "GOG Games", "Games", "Heroic"):
+            for base in ("Epic Games", "GOG Games", "Games", "Heroic",
+                         "SteamLibrary", "Steam"):
                 add(os.path.join(drive + ":\\", base, "Universe for Sale"))
+                add(os.path.join(drive + ":\\", base, "steamapps",
+                                 "common", "Universe for Sale"))
     else:
         for base in (
             os.path.join(home, "Games", "Heroic"),
@@ -365,6 +429,11 @@ def _scan_roots():
     """Discos/pastas onde a varredura completa procura."""
     roots = []
     if sys.platform.startswith("win"):
+        home = os.path.expanduser("~")
+        for first in (home, r"C:\Program Files (x86)",
+                      r"C:\Program Files", r"C:\Users"):
+            if os.path.isdir(first) and first not in roots:
+                roots.append(first)
         for drive in string.ascii_uppercase[2:]:
             root = drive + ":\\"
             if os.path.isdir(root):
@@ -382,13 +451,22 @@ def _scan_roots():
     return roots
 
 
-def scan_for_game(roots=None, cancel_event=None, progress_cb=None,
-                  max_depth=14):
-    """Varredura completa dos discos atrás da pasta do jogo.
+_PRIORITY_DIRS = ("games", "steam", "steamlibrary", "epic games",
+                  "gog games", "heroic", "users", "program files",
+                  "program files (x86)", "desktop", "downloads",
+                  "documents", "common")
 
-    Procura pasta com nome Universe for Sale* válida ou pasta com os
-    arquivos-marcadores do jogo. Pula sistema/caches, não segue links,
-    respeita cancel_event e avisa progresso via progress_cb(pasta, n).
+
+def scan_for_game(roots=None, cancel_event=None, progress_cb=None,
+                  max_depth=10, stop_at_first=True):
+    """Varredura dos discos atrás da pasta do jogo.
+
+    Rápida por desenho (correção v1.0.2, teste Windows 15/12/2026):
+    largura primeiro (pastas rasas antes das profundas), pastas de
+    jogos/usuário na frente da fila, sistema/caches pulados e PARA
+    no primeiro jogo válido encontrado, em vez de vasculhar o disco
+    inteiro atrás de uma segunda instalação. Respeita cancel_event
+    e avisa progresso via progress_cb(pasta, n).
     Retorna lista de raízes do jogo encontradas (sem repetir).
     """
     if roots is None:
@@ -407,15 +485,19 @@ def scan_for_game(roots=None, cancel_event=None, progress_cb=None,
     for start in roots:
         if cancel_event is not None and cancel_event.is_set():
             break
+        if results and stop_at_first:
+            break
         if not os.path.isdir(start):
             continue
-        stack = [(start, 0)]
-        while stack:
+        queue = deque([(start, 0)])
+        while queue:
             if cancel_event is not None and cancel_event.is_set():
                 break
-            path, depth = stack.pop()
+            if results and stop_at_first:
+                break
+            path, depth = queue.popleft()
             visited += 1
-            if progress_cb is not None and visited % 400 == 0:
+            if progress_cb is not None and visited % 200 == 0:
                 progress_cb(path, visited)
             try:
                 with os.scandir(path) as it:
@@ -425,9 +507,10 @@ def scan_for_game(roots=None, cancel_event=None, progress_cb=None,
             filenames = [e.name for e in entries if _safe_is_file(e)]
             if _has_game_markers(filenames):
                 register(path)
-                continue  # achou: não desce mais nesta pasta
+                continue
             if depth >= max_depth:
                 continue
+            subdirs = []
             for entry in entries:
                 try:
                     if not entry.is_dir(follow_symlinks=False):
@@ -442,8 +525,16 @@ def scan_for_game(roots=None, cancel_event=None, progress_cb=None,
                 if _is_game_folder_name(name):
                     if _valid_game_dir(entry.path):
                         register(entry.path)
+                        if stop_at_first:
+                            break
                         continue
-                stack.append((entry.path, depth + 1))
+                subdirs.append(entry)
+            # Pastas onde jogo costuma morar vão para a frente.
+            subdirs.sort(key=lambda e: (
+                0 if e.name.lower() in _PRIORITY_DIRS else 1,
+                e.name.lower()))
+            for entry in subdirs:
+                queue.append((entry.path, depth + 1))
     return results
 
 
@@ -453,6 +544,76 @@ def _safe_is_file(entry):
     except OSError:
         return False
 
+
+
+# ---------------------------------------------------------------------------
+# Opções do jogo (scripts/c3runtime.js)
+# ---------------------------------------------------------------------------
+# Os valores das opções (Sim/Não e o nome do idioma) moram na tabela de
+# textos do motor do jogo, não nos JSON de diálogo. Sem este patch, o
+# menu de idioma continua mostrando "Español" mesmo com a tradução
+# instalada (bug confirmado no teste Windows de 15/12/2026: o patch
+# existia solto, mas não entrava no pacote/launcher). As trocas são
+# exatas e únicas no arquivo; "Nao" sem ã porque a fonte do jogo não
+# tem esse glifo.
+C3RUNTIME_REPLACEMENTS = [
+    ('() => "Sí"', '() => "Sim"'),
+    ('() => "no"', '() => "Nao"'),
+    ('() => "Español"', '() => "Português"'),
+]
+
+
+def find_c3runtime(game_root, found):
+    """Acha scripts/c3runtime.js do jogo. Retorna caminho ou None."""
+    candidates = [os.path.join(game_root, "scripts", "c3runtime.js")]
+    if "data.json" in found:
+        base = os.path.dirname(found["data.json"])
+        candidates.append(os.path.join(base, "scripts", "c3runtime.js"))
+        candidates.append(os.path.join(os.path.dirname(base),
+                                       "scripts", "c3runtime.js"))
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    for dirpath, dirnames, filenames in os.walk(game_root):
+        dirnames[:] = [d for d in dirnames
+                       if not d.startswith("backup-traducao-ptbr-")]
+        if "c3runtime.js" in filenames:
+            return os.path.join(dirpath, "c3runtime.js")
+    return None
+
+
+def apply_c3runtime_patch(game_root, found, backup_dir, log):
+    """Traduz Sim/Nao/Português nas opções. Retorna True se ok.
+
+    Idempotente: rodar de novo numa instalação já traduzida não
+    quebra nada. Faz backup do original em backup/scripts/.
+    """
+    path = find_c3runtime(game_root, found)
+    if not path:
+        log("  [aviso] scripts/c3runtime.js não encontrado — o menu de "
+            "idioma pode continuar mostrando Español.\n")
+        return False
+    with open(path, "r", encoding="utf-8", errors="surrogateescape") as fh:
+        content = fh.read()
+    original = content
+    for old, new in C3RUNTIME_REPLACEMENTS:
+        if old in content:
+            content = content.replace(old, new)
+            log("  opção traduzida: " + new + "\n")
+        elif new in content:
+            log("  opção já estava traduzida: " + new + "\n")
+        else:
+            log("  [aviso] não achei " + old + " no c3runtime.js — "
+                "versão do jogo diferente da testada.\n")
+    if content == original:
+        return all(new in content for _old, new in C3RUNTIME_REPLACEMENTS)
+    backup_scripts = os.path.join(backup_dir, "scripts")
+    os.makedirs(backup_scripts, exist_ok=True)
+    shutil.copy2(path, os.path.join(backup_scripts, "c3runtime.js"))
+    with open(path, "w", encoding="utf-8", errors="surrogateescape") as fh:
+        fh.write(content)
+    log("  aplicado: scripts/c3runtime.js (menu de idioma em Português)\n")
+    return all(new in content for _old, new in C3RUNTIME_REPLACEMENTS)
 
 
 def make_backup(found, game_root):
@@ -649,6 +810,9 @@ def apply_patch(game_root, log):
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
 
+    # Valores das opções (Sim/Nao e o nome Português no menu de idioma)
+    apply_c3runtime_patch(game_root, found, backup_dir, log)
+
     # Menu e opções são imagens: aplica as versões PT-BR junto
     menu_applied = apply_menu_images(game_root, found, backup_dir, log)
     if menu_applied:
@@ -669,6 +833,13 @@ def restore_backup(backup_dir, game_root, log):
         if dest:
             shutil.copy2(src, dest)
             restored.append(name)
+    # c3runtime.js original, se o backup tiver
+    backup_c3 = os.path.join(backup_dir, "scripts", "c3runtime.js")
+    if os.path.exists(backup_c3):
+        dest_c3 = find_c3runtime(game_root, find_game_files(game_root))
+        if dest_c3:
+            shutil.copy2(backup_c3, dest_c3)
+            restored.append("scripts/c3runtime.js")
     # Imagens do menu originais, se o backup tiver
     backup_images = os.path.join(backup_dir, "images")
     if os.path.isdir(backup_images):
@@ -727,7 +898,7 @@ class Launcher(tk.Tk):
         tk.Label(self, text=PROJECT_NAME, font=("Segoe UI", 14, "bold")).pack(**pad)
         tk.Label(
             self,
-            text="Tradução de fã para Português Brasileiro.\nO jogo já foi dado de graça na Epic — se puder, compre e apoie os desenvolvedores. O launcher não verifica como você conseguiu o jogo.",
+            text="Tradução de fã do Universe for Sale para Português Brasileiro.\nO programa procura este jogo específico no seu PC.\nO jogo já foi dado de graça na Epic — se puder, compre e apoie os desenvolvedores. O launcher não verifica como você conseguiu o jogo.",
             justify="center",
         ).pack(**pad)
 
@@ -754,6 +925,7 @@ class Launcher(tk.Tk):
 
         self._log("Escolha a pasta do jogo instalado e clique em APLICAR TRADUÇÃO.\n")
         self._log("O launcher faz backup dos arquivos originais antes de qualquer mudança.\n")
+        self._log("Depois de aplicar, abra o jogo e selecione Português nas opções (antes de instalar, essa opção se chama Español).\n")
 
     def _log(self, text):
         self.log.configure(state="normal")
@@ -800,12 +972,12 @@ class Launcher(tk.Tk):
         win.transient(self)
         self._scan_win = win
         tk.Label(
-            win, text="Procurando o jogo no seu PC...",
+            win, text="Procurando o Universe for Sale no seu PC...",
             font=("Segoe UI", 13, "bold"), bg="#1e1e2e", fg="#f5f5f5",
         ).pack(pady=(16, 4))
         tk.Label(
             win,
-            text="Estou vasculhando os discos para você não precisar\n"
+            text="Estou procurando este jogo nos discos para você não precisar\n"
                  "procurar pasta por pasta. Pode demorar um pouco.",
             bg="#1e1e2e", fg="#cccccc", justify="center",
         ).pack(pady=2)
@@ -937,7 +1109,7 @@ class Launcher(tk.Tk):
             return
         self._log("\n" + msg + "\n")
         if ok:
-            messagebox.showinfo("Pronto!", msg + "\n\nAbra o jogo, selecione Português nas opções (a tradução ocupa o lugar do espanhol) e bom jogo!")
+            messagebox.showinfo("Pronto!", msg + "\n\nAbra o jogo e, nas opções, selecione Português.\n(Antes de instalar essa opção se chamava Español; agora ela virou Português. Se o jogo já estava em Español, já está no idioma certo.)\nBom jogo!")
             self._credits()
         else:
             messagebox.showwarning("Não foi possível aplicar", msg)
