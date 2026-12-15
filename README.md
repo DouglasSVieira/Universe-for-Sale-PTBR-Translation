@@ -5,9 +5,13 @@
 Projeto de fã que traduz **Universe for Sale**, da Tmesis Studio, para o
 Português Brasileiro: diálogos, interações, menus e tela de opções.
 
-<video src="universe-for-sale-ptbr-divulgacao-v2.mp4" controls width="640"></video>
 
-▶️ [Vídeo de apresentação (59s)](universe-for-sale-ptbr-divulgacao-v2.mp4)
+
+https://github.com/user-attachments/assets/788c1169-8041-474a-a1c2-3a4fcb228667
+
+
+
+
 
 ![Menu de opções em português](capturas/01-opcoes-ptbr.jpg)
 
