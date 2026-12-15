@@ -1,33 +1,18 @@
-name: Temp enviar exe v102
+name: Temp apagar workflow
 on:
   workflow_dispatch:
 permissions:
   contents: write
-  actions: read
 jobs:
-  enviar:
+  apagar:
     runs-on: ubuntu-latest
     steps:
-      - name: Baixar artefato da execucao 4
-        uses: actions/download-artifact@v4
-        with:
-          name: UniverseForSale-PTBR-windows
-          run-id: 49581085864
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: artefato
-      - name: Extrair exe e calcular hash
-        run: |
-          ls -la artefato
-          unzip -o artefato/*.zip -d extraido || true
-          find . -name "*.exe" -exec ls -la {} \;
-          EXE=$(find . -name "UniverseForSale-PTBR.exe" | head -n 1)
-          echo "EXE=$EXE"
-          sha256sum "$EXE"
-          cp "$EXE" UniverseForSale-PTBR.exe
-          ls -la UniverseForSale-PTBR.exe
-      - name: Enviar exe para a release v1.0.2
+      - name: Apagar arquivo temporario e branch
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v1.0.2 UniverseForSale-PTBR.exe --clobber --repo ${{ github.repository }}
-          gh release view v1.0.2 --repo ${{ github.repository }} --json assets --jq '.assets[] | "\(.name) \(.size) \(.digest)"'
+          SHA=$(gh api repos/${{ github.repository }}/contents/.github/workflows/temp-enviar-exe.yml --jq .sha)
+          echo "SHA=$SHA"
+          gh api -X DELETE repos/${{ github.repository }}/contents/.github/workflows/temp-enviar-exe.yml -f message="Apagar workflow temporario" -f sha="$SHA" --jq .commit.sha
+          gh api -X DELETE repos/${{ github.repository }}/git/refs/heads/temp-enviar-exe-v102 || true
+          echo ok
