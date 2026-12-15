@@ -1,0 +1,33 @@
+name: Temp enviar exe v102
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar artefato da execucao 4
+        uses: actions/download-artifact@v4
+        with:
+          name: UniverseForSale-PTBR-windows
+          run-id: 49581085864
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artefato
+      - name: Extrair exe e calcular hash
+        run: |
+          ls -la artefato
+          unzip -o artefato/*.zip -d extraido || true
+          find . -name "*.exe" -exec ls -la {} \;
+          EXE=$(find . -name "UniverseForSale-PTBR.exe" | head -n 1)
+          echo "EXE=$EXE"
+          sha256sum "$EXE"
+          cp "$EXE" UniverseForSale-PTBR.exe
+          ls -la UniverseForSale-PTBR.exe
+      - name: Enviar exe para a release v1.0.2
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload v1.0.2 UniverseForSale-PTBR.exe --clobber --repo ${{ github.repository }}
+          gh release view v1.0.2 --repo ${{ github.repository }} --json assets --jq '.assets[] | "\(.name) \(.size) \(.digest)"'
