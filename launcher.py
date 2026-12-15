@@ -874,7 +874,7 @@ MUITO OBRIGADO por baixar este projeto!
 A tradução só existe porque tem gente que joga, lê e compartilha.
 """
 
-PROCESSO_FILE = os.path.join(BASE_DIR, "PROCESSO.md")
+PROCESSO_URL = "https://github.com/DouglasSVieira/Universe-for-Sale-PTBR-Translation/blob/main/PROCESSO.md"
 
 
 class Launcher(tk.Tk):
@@ -1216,11 +1216,12 @@ class Launcher(tk.Tk):
         tk.Button(win, text="Fechar", command=win.destroy).pack(pady=4)
 
     def _process(self):
-        if os.path.exists(PROCESSO_FILE):
-            import webbrowser
-            webbrowser.open("file://" + PROCESSO_FILE)
-        else:
-            messagebox.showinfo("Processo", "O arquivo PROCESSO.md não está junto do launcher.")
+        import webbrowser
+        if not webbrowser.open(PROCESSO_URL):
+            messagebox.showinfo(
+                "Processo",
+                "Não consegui abrir o navegador.\n"
+                "Veja o processo completo em:\n" + PROCESSO_URL)
 
 
 if __name__ == "__main__":
